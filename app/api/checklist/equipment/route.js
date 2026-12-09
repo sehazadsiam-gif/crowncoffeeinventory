@@ -137,7 +137,7 @@ export async function DELETE(request) {
     }
 
     const { verifyMasterPin } = await import('../../../../lib/auth')
-    if (actionPin && !verifyMasterPin(actionPin)) {
+    if (!actionPin || !verifyMasterPin(actionPin)) {
       return NextResponse.json({ error: 'Invalid Edit/Delete Security PIN' }, { status: 401 })
     }
 

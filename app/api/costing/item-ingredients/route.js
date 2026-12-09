@@ -25,10 +25,7 @@ export async function GET(request) {
  * Replaces all rows for the item (delete-then-insert) and logs COGS history.
  */
 export async function POST(request) {
-  let authResult = await requireRole(request, 'chef', 'admin')
-  if (authResult.error && request.headers.get('x-admin-pin') === '1590') {
-    authResult = { error: null, status: 200, session: { role: 'admin', user_id: 'admin_pin_user' } }
-  }
+  const authResult = await requireRole(request, 'chef', 'admin')
   if (authResult.error) return NextResponse.json({ error: authResult.error }, { status: authResult.status })
   const { session } = authResult
 

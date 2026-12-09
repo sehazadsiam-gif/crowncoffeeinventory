@@ -20,14 +20,13 @@ export default function SectionB({ items, pricingData, year, month, salesData = 
     for (const [itemId, channels] of Object.entries(currentSales)) {
       entries.push({ menuItemId: itemId, channelId: null, quantitySold: parseInt(channels.dineIn) || 0 })
     }
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     try {
       await fetch('/api/admin/sales', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
-          'x-admin-pin': '1590'
         },
         body: JSON.stringify({ year, month, entries }),
       })
@@ -123,13 +122,12 @@ export default function SectionB({ items, pricingData, year, month, salesData = 
       // dineIn channel (null = dine-in)
       entries.push({ menuItemId: itemId, channelId: null, quantitySold: channels.dineIn || 0 })
     }
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     await fetch('/api/admin/sales', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
-        'x-admin-pin': '1590'
       },
       body: JSON.stringify({ year, month, entries }),
     })

@@ -107,7 +107,7 @@ export default function SectionA({ items, channels, onSave }) {
       commissionPct: parseFloat(local.channelPrices?.[ch.id]?.commission) || 0,
       discountPct:   parseFloat(local.channelPrices?.[ch.id]?.discount) || 0,
     }))
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     try {
       setAutoSaveStatus('saving')
       const res = await fetch('/api/admin/pricing', {
@@ -115,7 +115,6 @@ export default function SectionA({ items, channels, onSave }) {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
-          'x-admin-pin': '1590'
         },
         body: JSON.stringify({
           menuItemId:   item.id,
@@ -207,13 +206,12 @@ export default function SectionA({ items, channels, onSave }) {
       commissionPct: parseFloat(local.channelPrices?.[ch.id]?.commission) || 0,
       discountPct:   parseFloat(local.channelPrices?.[ch.id]?.discount) || 0,
     }))
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     await fetch('/api/admin/pricing', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`,
-        'x-admin-pin': '1590'
       },
       body: JSON.stringify({
         menuItemId:   item.id,
@@ -229,7 +227,7 @@ export default function SectionA({ items, channels, onSave }) {
   async function saveAllItems() {
     setSavingAll(true)
     try {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+      const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
       for (const item of items) {
         const local = localPrices[item.id] || {}
         const channelPrices = channelList.map(ch => ({
@@ -243,7 +241,6 @@ export default function SectionA({ items, channels, onSave }) {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`,
-            'x-admin-pin': '1590'
           },
           body: JSON.stringify({
             menuItemId:   item.id,

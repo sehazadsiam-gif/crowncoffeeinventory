@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Navbar from '../../../components/Navbar'
 import { useToast } from '../../../components/Toast'
 import {
@@ -235,7 +235,7 @@ export default function EquipmentChecklistPage() {
   const [form, setForm] = useState({ item_name: '', quantity: 1, price: '', status: 'working', notes: '' })
   const [saving, setSaving] = useState(false)
 
-  // Action PIN Modal (1590) for Edit/Delete protection
+  // Action PIN modal (master PIN, checked on server) for Edit/Delete
   const [actionPinModalOpen, setActionPinModalOpen] = useState(false)
   const [pendingAction, setPendingAction]           = useState(null)
   const [actionPinInput, setActionPinInput]         = useState('')
@@ -249,11 +249,11 @@ export default function EquipmentChecklistPage() {
     if (isUnlocked) fetchItems()
   }, [isUnlocked, month, year])
 
-  // Helper to enforce PIN 1590 before executing edit/delete actions
+  // Edit/delete need the master PIN; it is checked on the server and kept only in memory
+  const actionPinRef = useRef('')
   function requireActionPin(onAuthorized) {
-    const isAuthed = sessionStorage.getItem('cc_checklist_action_authed') === 'true'
-    if (isAuthed) {
-      onAuthorized('1590')
+    if (actionPinRef.current) {
+      onAuthorized(actionPinRef.current)
       return
     }
     setPendingAction(() => onAuthorized)
@@ -262,13 +262,23 @@ export default function EquipmentChecklistPage() {
     setActionPinModalOpen(true)
   }
 
-  function handleVerifyActionPin(e) {
+  async function handleVerifyActionPin(e) {
     e.preventDefault()
-    if (actionPinInput.trim() === '1590') {
-      sessionStorage.setItem('cc_checklist_action_authed', 'true')
+    const enteredPin = actionPinInput.trim()
+    let ok = false
+    try {
+      const res = await fetch('/api/checklist/verify-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: enteredPin, type: 'action' })
+      })
+      ok = res.ok
+    } catch {}
+    if (ok) {
+      actionPinRef.current = enteredPin
       setActionPinModalOpen(false)
       if (pendingAction) {
-        pendingAction('1590')
+        pendingAction(enteredPin)
         setPendingAction(null)
       }
     } else {
@@ -322,13 +332,13 @@ export default function EquipmentChecklistPage() {
 
     const isEdit = !!editTarget
 
-    const executeSave = async () => {
+    const executeSave = async (actionPin) => {
       setSaving(true)
       try {
         const res = await fetch('/api/checklist/equipment', {
           method: isEdit ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...form, month, year, id: editTarget?.id, action_pin: isEdit ? '1590' : undefined })
+          body: JSON.stringify({ ...form, month, year, id: editTarget?.id, action_pin: isEdit ? actionPin : undefined })
         })
         const json = await res.json()
         if (res.ok && json.success) {
@@ -346,21 +356,21 @@ export default function EquipmentChecklistPage() {
     }
 
     if (isEdit) {
-      requireActionPin(() => executeSave())
+      requireActionPin((pin) => executeSave(pin))
     } else {
       executeSave()
     }
   }
 
   async function handleStatusChange(item, newStatus) {
-    requireActionPin(async () => {
+    requireActionPin(async (actionPin) => {
       const prev = items
       setItems(items.map(i => i.id === item.id ? { ...i, status: newStatus } : i))
       try {
         const res = await fetch('/api/checklist/equipment', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: item.id, status: newStatus, action_pin: '1590' })
+          body: JSON.stringify({ id: item.id, status: newStatus, action_pin: actionPin })
         })
         if (!res.ok) { setItems(prev); addToast('Failed to update status', 'error') }
       } catch {
@@ -371,11 +381,11 @@ export default function EquipmentChecklistPage() {
   }
 
   async function handleDelete(id) {
-    requireActionPin(async () => {
+    requireActionPin(async (actionPin) => {
       if (!confirm('Remove this equipment item?')) return
       setItems(items.filter(i => i.id !== id))
       try {
-        const res = await fetch(`/api/checklist/equipment?id=${id}&action_pin=1590`, { method: 'DELETE' })
+        const res = await fetch(`/api/checklist/equipment?id=${id}`, { method: 'DELETE', headers: { 'x-action-pin': actionPin } })
         if (!res.ok) { fetchItems(); addToast('Failed to delete', 'error') }
         else addToast('Item removed', 'info')
       } catch {
@@ -764,7 +774,7 @@ export default function EquipmentChecklistPage() {
         </div>
       </main>
 
-      {/* ── ACTION PIN (1590) MODAL FOR EDIT / DELETE ── */}
+      {/* ── ACTION PIN MODAL FOR EDIT / DELETE ── */}
       {actionPinModalOpen && (
         <div style={{
           position: 'fixed',

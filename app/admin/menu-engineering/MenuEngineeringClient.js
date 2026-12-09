@@ -7,6 +7,7 @@ import SectionA from './SectionA'
 import SectionB from './SectionB'
 import SectionC from './SectionC'
 import ExportButton from './ExportButton'
+import { adminPinLogin } from '../../../lib/client-auth'
 
 const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
 
@@ -38,10 +39,9 @@ export default function MenuEngineeringClient() {
   const [exportDataC, setExportDataC] = useState([])
 
   const getAuthHeaders = useCallback(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     return {
       'Authorization': `Bearer ${token}`,
-      'x-admin-pin': '1590',
       'Content-Type': 'application/json'
     }
   }, [])
@@ -95,10 +95,8 @@ export default function MenuEngineeringClient() {
     const role = typeof window !== 'undefined' ? localStorage.getItem('cc_role') : null
     const adminFlag = typeof window !== 'undefined' ? localStorage.getItem('isAdmin') : null
 
-    if (adminFlag === 'true' || role === 'admin' || role === 'sub_admin' || token === 'admin_pin_session') {
+    if (token && token !== 'admin_pin_session' && (adminFlag === 'true' || role === 'admin' || role === 'sub_admin')) {
       setIsAdmin(true)
-      document.cookie = `cc_token=${token || 'admin_pin_session'}; path=/; max-age=604800; SameSite=Lax`
-      document.cookie = `cc_costing_token=admin_costing_session; path=/; max-age=604800; SameSite=Lax`
       loadData()
       loadSalesData(year, month)
     } else {
@@ -107,20 +105,16 @@ export default function MenuEngineeringClient() {
     }
   }, [loadData, loadSalesData, year, month])
 
-  function handlePinSubmit(e) {
+  async function handlePinSubmit(e) {
     e.preventDefault()
-    if (pinVal.trim() === '1590' || pinVal.trim() === 'admin12345') {
-      localStorage.setItem('isAdmin', 'true')
-      localStorage.setItem('cc_token', 'admin_pin_session')
-      localStorage.setItem('cc_role', 'admin')
-      document.cookie = `cc_token=admin_pin_session; path=/; max-age=604800; SameSite=Lax`
-      document.cookie = `cc_costing_token=admin_costing_session; path=/; max-age=604800; SameSite=Lax`
+    const result = await adminPinLogin(pinVal)
+    if (result.ok) {
       setIsAdmin(true)
       setPinModal(false)
       loadData()
       loadSalesData(year, month)
     } else {
-      setPinErr('Invalid Admin PIN. (Default: 1590)')
+      setPinErr(result.error || 'Invalid Admin PIN.')
     }
   }
 
@@ -190,7 +184,7 @@ export default function MenuEngineeringClient() {
             type="password"
             autoFocus
             maxLength={6}
-            placeholder="PIN (1590)"
+            placeholder="Admin PIN"
             value={pinVal}
             onChange={e => { setPinVal(e.target.value); setPinErr('') }}
             style={{

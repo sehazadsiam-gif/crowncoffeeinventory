@@ -13,10 +13,9 @@ export default function SectionC({ year, month, totalCM, totalRevenue, onExport 
   const [trendData, setTrendData] = useState([])
 
   const getAuthHeaders = () => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || 'admin_pin_session' : 'admin_pin_session'
+    const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') || '' : ''
     return {
       'Authorization': `Bearer ${token}`,
-      'x-admin-pin': '1590',
       'Content-Type': 'application/json'
     }
   }

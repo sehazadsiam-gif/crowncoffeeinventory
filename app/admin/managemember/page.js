@@ -3,13 +3,14 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import html2canvas from 'html2canvas'
+import { adminPinLogin } from '../../../lib/client-auth'
 
 export default function AdminManageMemberPage() {
   const [members, setMembers] = useState([])
   const [cardLogs, setCardLogs] = useState([])
   const [selectedMember, setSelectedMember] = useState(null)
   
-  // Security PIN state (PIN: 1590)
+  // Security PIN state (checked on the server)
   const [pinVerified, setPinVerified] = useState(false)
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState('')
@@ -50,7 +51,7 @@ export default function AdminManageMemberPage() {
     if (typeof window !== 'undefined') {
       const isAdmin = localStorage.getItem('isAdmin')
       const token = localStorage.getItem('cc_token')
-      if (isAdmin === 'true' || token === 'admin_pin_session') {
+      if (token && token !== 'admin_pin_session' && isAdmin === 'true') {
         setPinVerified(true)
       }
     }
@@ -117,17 +118,15 @@ export default function AdminManageMemberPage() {
   }
 
 
-  const handleVerifyPin = (e) => {
+  const handleVerifyPin = async (e) => {
     e.preventDefault()
-    if (pinInput.trim() === '1590') {
-      localStorage.setItem('isAdmin', 'true')
-      localStorage.setItem('cc_token', 'admin_pin_session')
-      localStorage.setItem('cc_role', 'admin')
+    const result = await adminPinLogin(pinInput)
+    if (result.ok) {
       setPinVerified(true)
       setPinError('')
       fetchMembers()
     } else {
-      setPinError('Invalid Admin PIN. Please try again.')
+      setPinError(result.error || 'Invalid Admin PIN. Please try again.')
     }
   }
 
@@ -409,7 +408,7 @@ export default function AdminManageMemberPage() {
             <div>
               <input
                 type="password"
-                placeholder="Enter PIN (1590)"
+                placeholder="Enter Admin PIN"
                 value={pinInput}
                 onChange={e => setPinInput(e.target.value)}
                 style={{

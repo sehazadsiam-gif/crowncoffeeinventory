@@ -14,6 +14,7 @@ import dynamic from 'next/dynamic'
 const PaySlip = dynamic(() => import('../../components/PaySlip'), { ssr: false })
 import { normalizeShiftTime } from '../../lib/roster-utils'
 import { calculateOvertimePay } from '../../lib/overtime'
+import { adminPinLogin } from '../../lib/client-auth'
 
 function getShiftType(log, staffDefaultShift = '11:00') {
   if (log?.shift_type) return log.shift_type
@@ -781,7 +782,7 @@ export default function ViewPayrollPage() {
   }
 
   // Authentication Submission Handler
-  function handlePasswordSubmit(e) {
+  async function handlePasswordSubmit(e) {
     if (e) e.preventDefault()
     setAuthError('')
     setDisambiguationOptions(null)
@@ -792,8 +793,8 @@ export default function ViewPayrollPage() {
       return
     }
 
-    // 1. Admin login: 1590
-    if (raw === '1590') {
+    // 1. Admin login: master PIN, checked on the server
+    if (/^\d{4,}$/.test(raw) && (await adminPinLogin(raw)).ok) {
       const session = { role: 'admin' }
       sessionStorage.setItem('cc_viewpayroll_session', JSON.stringify(session))
       setAuthRole('admin')

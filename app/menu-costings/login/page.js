@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { Coffee, Eye, EyeOff, ArrowRight, ChefHat, Shield, ArrowLeft, Lock } from 'lucide-react'
 
 import ThemeToggle from '../../../components/ThemeToggle'
+import { adminPinLogin } from '../../../lib/client-auth'
 
 export default function CostingLoginPage() {
   const [selectedRole, setSelectedRole] = useState(null) // 'chef' | 'admin' | null
@@ -19,7 +20,7 @@ export default function CostingLoginPage() {
     const role = typeof window !== 'undefined' ? localStorage.getItem('cc_role') : null
     const token = typeof window !== 'undefined' ? localStorage.getItem('cc_token') : null
 
-    if (adminFlag === 'true' || role === 'admin' || token === 'admin_pin_session') {
+    if (token && token !== 'admin_pin_session' && (adminFlag === 'true' || role === 'admin')) {
       router.replace('/admin/menu-engineering')
       return
     }
@@ -46,17 +47,6 @@ export default function CostingLoginPage() {
     setError('')
     setLoading(true)
 
-    // Check Admin PIN directly
-    if (password.trim() === '1590' || password.trim() === 'admin12345') {
-      localStorage.setItem('isAdmin', 'true')
-      localStorage.setItem('cc_token', 'admin_pin_session')
-      localStorage.setItem('cc_role', 'admin')
-      document.cookie = `cc_token=admin_pin_session; path=/; max-age=604800; SameSite=Lax`
-      document.cookie = `cc_costing_token=admin_costing_session; path=/; max-age=604800; SameSite=Lax`
-      router.replace('/admin/menu-engineering')
-      return
-    }
-
     try {
       const roleToSend = selectedRole || 'admin'
       const res = await fetch('/api/costing/auth/login', {
@@ -65,7 +55,17 @@ export default function CostingLoginPage() {
         body: JSON.stringify({ role: roleToSend, password }),
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Login failed')
+      if (!res.ok) {
+        // Admins may also use the master PIN (checked on the server)
+        if (roleToSend !== 'chef') {
+          const pinResult = await adminPinLogin(password)
+          if (pinResult.ok) {
+            router.replace('/admin/menu-engineering')
+            return
+          }
+        }
+        throw new Error(data.error || 'Login failed')
+      }
 
       router.replace('/admin/menu-engineering')
     } catch (err) {

@@ -176,15 +176,14 @@ export default function RecipeModal({
     setIsSaving(true)
     try {
       const token = typeof window !== 'undefined'
-        ? localStorage.getItem('cc_token') || 'admin_pin_session'
-        : 'admin_pin_session'
+        ? localStorage.getItem('cc_token') || ''
+        : ''
 
       const res = await fetch('/api/costing/item-ingredients', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
-          'x-admin-pin': '1590'
         },
         body: JSON.stringify({
           menuItemId: item.id,
