@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../../lib/supabase'
 import { logAttendance } from '../../../../lib/attendance-service'
+import { snapShiftHour, guessShiftHourFromMinutes } from '../../../../lib/roster-utils'
 
 /**
  * PATCH /api/attendance/correct
@@ -24,16 +25,24 @@ export async function PATCH(request) {
       const isoCheckIn = new Date(`${date}T${checkInAt}:00+06:00`).toISOString()
       updates.check_in_at = isoCheckIn
 
-      // Recalculate lateness (10:00 AM or 1:00 PM shift)
+      // Recalculate lateness (10:00 AM, 11:00 AM, 12:00 PM or 1:00 PM shift)
+      // Prefer the shift planned in the duty roster for that day; otherwise guess from the time.
       const [h, m] = checkInAt.split(':').map(Number)
       const totalMins = h * 60 + m
-      let shiftStartStr = '10:00'
-      let shiftMins = 10 * 60
-
-      if (totalMins >= 11 * 60 + 30) {
-        shiftStartStr = '13:00'
-        shiftMins = 13 * 60
+      let shiftHour = guessShiftHourFromMinutes(totalMins)
+      if (staffId && date) {
+        const { data: ros } = await supabaseAdmin
+          .from('duty_roster')
+          .select('shift_start, is_off, is_leave')
+          .eq('staff_id', staffId)
+          .eq('day_date', date)
+          .maybeSingle()
+        if (ros && !ros.is_off && !ros.is_leave && ros.shift_start) {
+          shiftHour = snapShiftHour(parseInt(String(ros.shift_start).split(':')[0], 10))
+        }
       }
+      const shiftStartStr = `${String(shiftHour).padStart(2, '0')}:00`
+      const shiftMins = shiftHour * 60
 
       const graceDeadline = shiftMins + 15
       const late = totalMins > graceDeadline

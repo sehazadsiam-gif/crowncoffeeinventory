@@ -53,7 +53,7 @@ export default function RosterPage() {
       setCustomRules(
         '1. Ensure each staff member gets 1 day off per week (preferably Friday or Saturday).\n' +
         '2. Kitchen requires at least 1 Cook on 10:00 AM shift and 1 Cook on 1:00 PM shift every day.\n' +
-        '3. Front staff baristas are balanced across 10:00 AM and 1:00 PM shifts.'
+        '3. Front staff baristas are balanced across 10:00 AM, 11:00 AM, 12:00 PM and 1:00 PM shifts.'
       )
     }
 
@@ -828,7 +828,9 @@ export default function RosterPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '16px', borderTop: '1px solid #E2E8F0', fontSize: '12px', color: '#64748B' }}>
             <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
               <span style={{ fontWeight: 800, color: '#0F172A' }}>SHIFT LEGEND:</span>
-              <span style={{ background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>10:00 AM (Mid)</span>
+              <span style={{ background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>10:00 AM (Opening)</span>
+              <span style={{ background: '#ECFDF5', color: '#047857', border: '1px solid #A7F3D0', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>11:00 AM (Mid)</span>
+              <span style={{ background: '#F0F9FF', color: '#0369A1', border: '1px solid #BAE6FD', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>12:00 PM (Noon)</span>
               <span style={{ background: '#EEF2FF', color: '#4338CA', border: '1px solid #C7D2FE', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>1:00 PM (Evening)</span>
               <span style={{ background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FCA5A5', padding: '3px 8px', borderRadius: '6px', fontWeight: 800 }}>OFF (Day Off)</span>
             </div>
@@ -946,6 +948,10 @@ function RosterSectionTable({ title, icon, accentColor, staffList, days, gridDat
                               ? '1.5px solid #FCA5A5'
                               : val === '10:00 AM'
                               ? '1.5px solid #FDE68A'
+                              : val === '11:00 AM'
+                              ? '1.5px solid #A7F3D0'
+                              : val === '12:00 PM'
+                              ? '1.5px solid #BAE6FD'
                               : val === '1:00 PM'
                               ? '1.5px solid #C7D2FE'
                               : '1.5px solid #CBD5E1',
@@ -953,6 +959,10 @@ function RosterSectionTable({ title, icon, accentColor, staffList, days, gridDat
                               ? '#FEF2F2'
                               : val === '10:00 AM'
                               ? '#FFFBEB'
+                              : val === '11:00 AM'
+                              ? '#ECFDF5'
+                              : val === '12:00 PM'
+                              ? '#F0F9FF'
                               : val === '1:00 PM'
                               ? '#EEF2FF'
                               : '#F8FAFC',
@@ -960,6 +970,10 @@ function RosterSectionTable({ title, icon, accentColor, staffList, days, gridDat
                               ? '#991B1B'
                               : val === '10:00 AM'
                               ? '#B45309'
+                              : val === '11:00 AM'
+                              ? '#047857'
+                              : val === '12:00 PM'
+                              ? '#0369A1'
                               : val === '1:00 PM'
                               ? '#4338CA'
                               : '#334155',
@@ -971,6 +985,8 @@ function RosterSectionTable({ title, icon, accentColor, staffList, days, gridDat
                           }}
                         >
                           <option value="10:00 AM">10:00 AM</option>
+                          <option value="11:00 AM">11:00 AM</option>
+                          <option value="12:00 PM">12:00 PM</option>
                           <option value="1:00 PM">1:00 PM</option>
                           <option value="OFF">OFF (Day Off)</option>
                         </select>
@@ -1063,7 +1079,9 @@ function ExportGridTable({ staffList, days, gridData }) {
                 const cell = staffGrid[d] || { shift_start: '10:00 AM', is_off: false }
                 const val = normalizeShiftTime(cell.shift_start, cell.is_off)
 
-                const is11am = val === '10:00 AM'
+                const is10am = val === '10:00 AM'
+                const is11am = val === '11:00 AM'
+                const is12pm = val === '12:00 PM'
                 const is1pm = val === '1:00 PM'
                 const isOff = val === 'OFF'
 
@@ -1075,9 +1093,9 @@ function ExportGridTable({ staffList, days, gridData }) {
                       borderRadius: '6px',
                       fontWeight: 900,
                       fontSize: '11px',
-                      background: isOff ? '#FEF2F2' : is11am ? '#FFFBEB' : '#EEF2FF',
-                      color: isOff ? '#B91C1C' : is11am ? '#B45309' : '#4338CA',
-                      border: isOff ? '1px solid #FCA5A5' : is11am ? '1px solid #FDE68A' : '1px solid #C7D2FE'
+                      background: isOff ? '#FEF2F2' : is10am ? '#FFFBEB' : is11am ? '#ECFDF5' : is12pm ? '#F0F9FF' : '#EEF2FF',
+                      color: isOff ? '#B91C1C' : is10am ? '#B45309' : is11am ? '#047857' : is12pm ? '#0369A1' : '#4338CA',
+                      border: isOff ? '1px solid #FCA5A5' : is10am ? '1px solid #FDE68A' : is11am ? '1px solid #A7F3D0' : is12pm ? '1px solid #BAE6FD' : '1px solid #C7D2FE'
                     }}>
                       {val}
                     </span>

@@ -1022,6 +1022,8 @@ export default function StaffDirectory() {
                 onChange={e => setForm({ ...form, shift_start: e.target.value })}
               >
                 <option value="10:00">10:00 AM</option>
+                <option value="11:00">11:00 AM</option>
+                <option value="12:00">12:00 PM</option>
                 <option value="13:00">1:00 PM (13:00)</option>
               </select>
             </div>
@@ -1321,6 +1323,8 @@ export default function StaffDirectory() {
                   onChange={e => setEditingStaff({ ...editingStaff, shift_start: e.target.value })}
                 >
                   <option value="10:00">10:00 AM</option>
+                  <option value="11:00">11:00 AM</option>
+                  <option value="12:00">12:00 PM</option>
                   <option value="13:00">1:00 PM (13:00)</option>
                 </select>
               </div>

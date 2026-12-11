@@ -270,6 +270,10 @@ export default function AttendanceReportsPage() {
     const d = editForm.date || selectedSingleDate || todayStr
     if (preset === '11am_shift') {
       setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T10:00`, check_out_at: `${d}T20:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
+    } else if (preset === 'mid11_shift') {
+      setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T11:00`, check_out_at: `${d}T21:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
+    } else if (preset === 'noon12_shift') {
+      setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T12:00`, check_out_at: `${d}T22:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
     } else if (preset === '1pm_shift') {
       setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T13:00`, check_out_at: `${d}T23:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
     } else if (preset === 'day_off') {
@@ -1480,6 +1484,20 @@ export default function AttendanceReportsPage() {
                     style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #FDE68A', background: '#FFFBEB', color: '#B45309', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}
                   >
                     ☀️ 10:00 AM – 8:00 PM (10h)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyQuickPreset('mid11_shift')}
+                    style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #A7F3D0', background: '#ECFDF5', color: '#047857', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}
+                  >
+                    🌤️ 11:00 AM – 9:00 PM (10h)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyQuickPreset('noon12_shift')}
+                    style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #BAE6FD', background: '#F0F9FF', color: '#0369A1', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}
+                  >
+                    🌞 12:00 PM – 10:00 PM (10h)
                   </button>
                   <button
                     type="button"

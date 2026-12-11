@@ -448,6 +448,8 @@ export default function WeeklyRosterPage() {
                                 style={{ padding: '4px 6px', border: '1px solid #E0D6C8', borderRadius: '6px', fontSize: '12px', textAlign: 'center', background: 'white', fontWeight: 600 }}
                               >
                                 <option value="10:00 AM">10:00 AM</option>
+                                <option value="11:00 AM">11:00 AM</option>
+                                <option value="12:00 PM">12:00 PM</option>
                                 <option value="1:00 PM">1:00 PM</option>
                               </select>
                             )}
