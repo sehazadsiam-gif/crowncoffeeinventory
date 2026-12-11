@@ -16,7 +16,7 @@ import { normalizeShiftTime } from '../../lib/roster-utils'
 import { calculateOvertimePay } from '../../lib/overtime'
 import { adminPinLogin } from '../../lib/client-auth'
 
-function getShiftType(log, staffDefaultShift = '11:00') {
+function getShiftType(log, staffDefaultShift = '10:00') {
   if (log?.shift_type) return log.shift_type
   if (log?.check_in_at) {
     const d = new Date(log.check_in_at)

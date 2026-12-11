@@ -24,13 +24,13 @@ export async function PATCH(request) {
       const isoCheckIn = new Date(`${date}T${checkInAt}:00+06:00`).toISOString()
       updates.check_in_at = isoCheckIn
 
-      // Recalculate lateness (11:00 AM or 1:00 PM shift)
+      // Recalculate lateness (10:00 AM or 1:00 PM shift)
       const [h, m] = checkInAt.split(':').map(Number)
       const totalMins = h * 60 + m
-      let shiftStartStr = '11:00'
-      let shiftMins = 11 * 60
+      let shiftStartStr = '10:00'
+      let shiftMins = 10 * 60
 
-      if (totalMins >= 12 * 60 + 30) {
+      if (totalMins >= 11 * 60 + 30) {
         shiftStartStr = '13:00'
         shiftMins = 13 * 60
       }

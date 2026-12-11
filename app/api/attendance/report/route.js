@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../../lib/supabase'
 import { parseOvertimeHoursToDecimal, calculateOvertimePay } from '../../../../lib/overtime'
 
-export function getShiftType(log, staffDefaultShift = '11:00') {
+export function getShiftType(log, staffDefaultShift = '10:00') {
   if (log?.check_in_at) {
     const d = new Date(log.check_in_at)
     if (!isNaN(d.getTime())) {
@@ -145,7 +145,7 @@ export async function GET(request) {
         check_out_formatted: checkOutTime || '--',
         time_range: timeRange,
         status: l.status || 'present',
-        shift_start: l.shift_start || s.shift_start || '11:00',
+        shift_start: l.shift_start || s.shift_start || '10:00',
         shift_type: getShiftType(l, s.shift_start),
         food_fee: (l.status === 'present' || l.status === 'late') ? 140 : 0,
         minutes_late: lateMins,
@@ -211,7 +211,7 @@ export async function GET(request) {
         employee_id: s.employee_id || 'N/A',
         designation: s.designation,
         base_salary: s.base_salary,
-        shift_start: s.shift_start || '11:00',
+        shift_start: s.shift_start || '10:00',
         present,
         late,
         absent,
@@ -320,7 +320,7 @@ export async function POST(request) {
         break_duration_minutes: breakDurationMin,
         hours_worked: finalHoursWorked,
         overtime_minutes: finalOvertimeMins,
-        shift_start: shift_start || '11:00',
+        shift_start: shift_start || '10:00',
         admin_override: true,
         source: 'admin_edit',
         notes: notes || null,

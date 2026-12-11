@@ -255,8 +255,8 @@ export default function AttendanceReportsPage() {
       staff_id: defaultStaffId,
       date: targetDate,
       status: 'present',
-      check_in_at: `${targetDate}T11:00`,
-      check_out_at: `${targetDate}T21:00`,
+      check_in_at: `${targetDate}T10:00`,
+      check_out_at: `${targetDate}T20:00`,
       break_start_at: '',
       break_end_at: '',
       minutes_late: 0,
@@ -269,7 +269,7 @@ export default function AttendanceReportsPage() {
   function applyQuickPreset(preset) {
     const d = editForm.date || selectedSingleDate || todayStr
     if (preset === '11am_shift') {
-      setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T11:00`, check_out_at: `${d}T21:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
+      setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T10:00`, check_out_at: `${d}T20:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
     } else if (preset === '1pm_shift') {
       setEditForm(prev => ({ ...prev, status: 'present', check_in_at: `${d}T13:00`, check_out_at: `${d}T23:00`, hours_worked: 10, overtime_hours: 0, minutes_late: 0 }))
     } else if (preset === 'day_off') {
@@ -1243,8 +1243,8 @@ export default function AttendanceReportsPage() {
                                   staff_id: staff.staff_id,
                                   date: dateKey,
                                   status: 'present',
-                                  check_in_at: `${dateKey}T11:00`,
-                                  check_out_at: `${dateKey}T21:00`,
+                                  check_in_at: `${dateKey}T10:00`,
+                                  check_out_at: `${dateKey}T20:00`,
                                   break_start_at: '',
                                   break_end_at: '',
                                   minutes_late: 0,
@@ -1479,7 +1479,7 @@ export default function AttendanceReportsPage() {
                     onClick={() => applyQuickPreset('11am_shift')}
                     style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #FDE68A', background: '#FFFBEB', color: '#B45309', fontWeight: 800, fontSize: '12px', cursor: 'pointer' }}
                   >
-                    ☀️ 11:00 AM – 9:00 PM (10h)
+                    ☀️ 10:00 AM – 8:00 PM (10h)
                   </button>
                   <button
                     type="button"
