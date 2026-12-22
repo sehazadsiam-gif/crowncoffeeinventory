@@ -56,47 +56,18 @@ export default function StaffPortalPage() {
   const [penalties, setPenalties] = useState([])
   const [hasConsented, setHasConsented] = useState(true)
 
-  // ── IMPROVEMENT #1: Auto-refresh location ping every 30s while portal is open ──
+  // Location is sent by components/GlobalStaffTracker (one tracker for the whole app).
+  // Here we only watch for location permission being turned off, to show the consent screen again.
   useEffect(() => {
-    if (!hasConsented || !staff?.id) return
-    if (typeof window === 'undefined' || !navigator.geolocation) return
-
-    const sendPing = () => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          fetch('/api/staff/location', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              staffId: staff.id,
-              latitude: pos.coords.latitude,
-              longitude: pos.coords.longitude,
-              accuracy: pos.coords.accuracy,
-              speed: pos.coords.speed || 0,
-              heading: pos.coords.heading || null,
-              altitude: pos.coords.altitude || null,
-              batteryLevel: null,
-              isCharging: false,
-              trackingMode: 'foreground'
-            })
-          }).catch(() => {})
-        },
-        (err) => {
-          // If permission is denied or revoked, prompt the consent modal
-          if (err.code === 1) {
-            setHasConsented(false)
-          }
-        },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
-      )
-    }
-
-    // Send an initial ping immediately
-    sendPing()
-    // Then every 30 seconds
-    const pingInterval = setInterval(sendPing, 30000)
-
-    return () => clearInterval(pingInterval)
+    if (!hasConsented || !staff?.id || typeof navigator === 'undefined' || !navigator.permissions?.query) return
+    let perm = null
+    const onChange = () => { if (perm?.state === 'denied') setHasConsented(false) }
+    navigator.permissions.query({ name: 'geolocation' }).then((p) => {
+      perm = p
+      onChange()
+      p.addEventListener?.('change', onChange)
+    }).catch(() => {})
+    return () => perm?.removeEventListener?.('change', onChange)
   }, [hasConsented, staff?.id])
 
   useEffect(() => {

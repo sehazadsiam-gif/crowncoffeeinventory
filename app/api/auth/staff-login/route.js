@@ -110,14 +110,14 @@ export async function POST(request) {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: 7 * 24 * 60 * 60
+      maxAge: 30 * 24 * 60 * 60
     })
     response.cookies.set('cc_role', 'staff', {
       httpOnly: false,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: 7 * 24 * 60 * 60
+      maxAge: 30 * 24 * 60 * 60
     })
 
     return response

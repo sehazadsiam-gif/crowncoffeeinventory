@@ -53,6 +53,7 @@ const ADMIN_API_PREFIXES = [
   '/api/menu/',
   '/api/staff/set-credentials',
   '/api/staff/location-history',
+  '/api/geofence/',
   '/api/attendance/delete',
   '/api/attendance/correct',
   '/api/attendance/correct-overnight',

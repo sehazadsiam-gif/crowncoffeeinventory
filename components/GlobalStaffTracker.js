@@ -1,227 +1,138 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { usePathname } from 'next/navigation'
+import { useEffect } from 'react'
 
 /**
- * GlobalStaffTracker
- * Automatically maintains background GPS streaming on staff mobile/tablet devices
- * whenever any page is active, responding dynamically to login events, pathname changes,
- * and crown_tracking_activated broadcasts.
+ * GlobalStaffTracker — the ONE place that sends a staff member's location.
+ *
+ * - Runs only for staff logins (cc_role = staff and cc_staff_id set).
+ * - First asks the server (no GPS) whether the person is on duty. GPS is read and sent
+ *   only while they are on duty; the server says when to send next (about 2 min at the
+ *   café, 45 s when away, 10 min re-check while off duty).
+ * - Phones pause web pages when the screen locks, so it also sends right away whenever
+ *   the app comes back to the screen.
+ * - If the login has expired, staff on the portal are sent to the login page.
  */
 export default function GlobalStaffTracker() {
-  const pathname = usePathname()
-  const watchIdRef = useRef(null)
-  const heartbeatTimerRef = useRef(null)
-  const activeStaffIdRef = useRef(null)
-
   useEffect(() => {
     if (typeof window === 'undefined' || !navigator.geolocation) return
 
-    let batteryLevel = null
-    let isCharging = false
+    let timer = null
+    let busy = false
+    let stopped = false
+    let onDuty = false
+    let battery = null
 
-    // 1. Read battery status if available
     if ('getBattery' in navigator) {
-      navigator.getBattery().then((battery) => {
-        batteryLevel = Math.round(battery.level * 100)
-        isCharging = battery.charging
-        battery.addEventListener('levelchange', () => {
-          batteryLevel = Math.round(battery.level * 100)
-        })
-        battery.addEventListener('chargingchange', () => {
-          isCharging = battery.charging
-        })
-      }).catch(() => {})
+      navigator.getBattery().then((b) => { battery = b }).catch(() => {})
     }
 
-    // 2. Queue offline logs if disconnected
-    const queueOfflinePing = (payload) => {
+    const isStaff = () => {
       try {
-        const raw = localStorage.getItem('crown_offline_gps_pings')
-        const queue = raw ? JSON.parse(raw) : []
-        queue.push(payload)
-        if (queue.length > 50) queue.shift()
-        localStorage.setItem('crown_offline_gps_pings', JSON.stringify(queue))
-      } catch (e) {}
-    }
-
-    const flushOfflineQueue = async () => {
-      try {
-        const raw = localStorage.getItem('crown_offline_gps_pings')
-        if (!raw) return
-        const queue = JSON.parse(raw)
-        if (!Array.isArray(queue) || queue.length === 0) return
-
-        const res = await fetch('/api/staff/location/batch', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pings: queue })
-        })
-        if (res.ok) {
-          localStorage.removeItem('crown_offline_gps_pings')
-        }
-      } catch (e) {}
-    }
-
-    window.addEventListener('online', flushOfflineQueue)
-
-    // 3. Coordinate dispatcher
-    const sendCoords = async (pos, staffId) => {
-      const currentStaffId = staffId || localStorage.getItem('cc_staff_id')
-      if (!currentStaffId) return
-
-      const lat = pos.coords.latitude
-      const lng = pos.coords.longitude
-      const speed = pos.coords.speed || 0
-
-      // Adaptive throttle: 15s if moving fast (>2m/s), 30s walking (>0.4m/s), 60s stationary
-      let nextInterval = 60000
-      if (speed > 2.0) {
-        nextInterval = 15000
-      } else if (speed > 0.4) {
-        nextInterval = 30000
-      }
-
-      const payload = {
-        staffId: currentStaffId,
-        latitude: lat,
-        longitude: lng,
-        accuracy: pos.coords.accuracy,
-        speed,
-        heading: pos.coords.heading,
-        altitude: pos.coords.altitude,
-        batteryLevel,
-        isCharging,
-        trackingMode: 'background_auto',
-        recordedAt: new Date().toISOString()
-      }
-
-      if (!navigator.onLine) {
-        queueOfflinePing(payload)
-      } else {
-        try {
-          const res = await fetch('/api/staff/location', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          })
-          if (!res.ok) {
-            queueOfflinePing(payload)
-          } else {
-            flushOfflineQueue()
-          }
-        } catch (err) {
-          queueOfflinePing(payload)
-        }
-      }
-
-      // Schedule next position check
-      if (heartbeatTimerRef.current) clearTimeout(heartbeatTimerRef.current)
-      heartbeatTimerRef.current = setTimeout(() => requestPing(currentStaffId), nextInterval)
-    }
-
-    const requestPing = (staffId) => {
-      const currentStaffId = staffId || localStorage.getItem('cc_staff_id')
-      if (!currentStaffId) return
-
-      navigator.geolocation.getCurrentPosition(
-        (pos) => sendCoords(pos, currentStaffId),
-        (err) => {
-          // If high accuracy times out, try standard accuracy
-          navigator.geolocation.getCurrentPosition(
-            (pos) => sendCoords(pos, currentStaffId),
-            (fallbackErr) => console.warn('[AutoGPS] Ping fallback notice:', fallbackErr.message),
-            { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
-          )
-        },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
-      )
-    }
-
-    const startTracking = (forcedStaffId = null) => {
-      const staffId = forcedStaffId || localStorage.getItem('cc_staff_id') || localStorage.getItem('staffPortalId')
-      const role = localStorage.getItem('cc_role')
-
-      // Only track staff members, never super_admin or admin
-      if (!staffId || role === 'super_admin' || role === 'admin') {
-        stopTracking()
-        return
-      }
-
-      if (activeStaffIdRef.current === staffId && watchIdRef.current !== null) {
-        // Already actively tracking this staff member
-        return
-      }
-
-      activeStaffIdRef.current = staffId
-
-      // Initial ping
-      requestPing(staffId)
-
-      // Clear previous watch if any
-      if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current)
-        watchIdRef.current = null
-      }
-
-      try {
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          (pos) => sendCoords(pos, staffId),
-          (err) => {
-            console.warn('[AutoGPS] Watch warning:', err.message)
-            // Retry watch with standard accuracy if high accuracy failed
-            if (err.code !== 1 && watchIdRef.current !== null) {
-              navigator.geolocation.clearWatch(watchIdRef.current)
-              watchIdRef.current = navigator.geolocation.watchPosition(
-                (pos) => sendCoords(pos, staffId),
-                () => {},
-                { enableHighAccuracy: false, maximumAge: 30000, timeout: 25000 }
-              )
-            }
-          },
-          { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
-        )
+        return localStorage.getItem('cc_role') === 'staff' && !!localStorage.getItem('cc_staff_id')
       } catch (e) {
-        console.warn('[AutoGPS] Watch setup failed:', e)
+        return false
       }
     }
 
-    const stopTracking = () => {
-      if (watchIdRef.current !== null) {
-        navigator.geolocation.clearWatch(watchIdRef.current)
-        watchIdRef.current = null
+    const schedule = (sec) => {
+      clearTimeout(timer)
+      if (!stopped) timer = setTimeout(tick, Math.max(15, sec || 60) * 1000)
+    }
+
+    const post = async (payload) => {
+      const res = await fetch('/api/staff/location', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      })
+      if (res.status === 401) {
+        stopped = true
+        try { localStorage.removeItem('cc_token') } catch (e) {}
+        if (window.location.pathname.startsWith('/staff-portal')) {
+          window.location.href = '/staff/login?expired=1'
+        }
+        return null
       }
-      if (heartbeatTimerRef.current) {
-        clearTimeout(heartbeatTimerRef.current)
-        heartbeatTimerRef.current = null
+      return res.ok ? res.json() : { nextSec: 120 }
+    }
+
+    const readGps = () =>
+      new Promise((resolve) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve(pos),
+          () =>
+            navigator.geolocation.getCurrentPosition(
+              (pos) => resolve(pos),
+              () => resolve(null),
+              { enableHighAccuracy: false, timeout: 15000, maximumAge: 120000 }
+            ),
+          { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 }
+        )
+      })
+
+    async function tick() {
+      if (busy || stopped || !isStaff() || !navigator.onLine) return schedule(120)
+      busy = true
+      try {
+        if (!onDuty) {
+          const probe = await post({ probe: true })
+          if (!probe) return
+          onDuty = !!probe.tracking
+          if (!onDuty) return schedule(probe.nextSec || 600)
+        }
+
+        const pos = await readGps()
+        if (!pos) return schedule(120)
+        const res = await post({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          speed: pos.coords.speed,
+          heading: pos.coords.heading,
+          altitude: pos.coords.altitude,
+          batteryLevel: battery ? Math.round(battery.level * 100) : null,
+          isCharging: battery ? battery.charging : false,
+          trackingMode: document.visibilityState === 'visible' ? 'foreground' : 'background'
+        })
+        if (!res) return
+        if (res.tracking === false) onDuty = false
+        schedule(res.nextSec || 120)
+      } catch (e) {
+        schedule(120)
+      } finally {
+        busy = false
       }
-      activeStaffIdRef.current = null
     }
 
-    // Check & start tracking
-    startTracking()
-
-    // Listen to custom activation event triggered on login or consent
-    const handleActivation = (e) => {
-      const incomingId = e?.detail?.staffId || null
-      startTracking(incomingId)
+    const wake = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer)
+        tick()
+      }
+    }
+    // Login / consent screens fire this after a staff member signs in
+    const activate = () => {
+      stopped = false
+      onDuty = false
+      clearTimeout(timer)
+      tick()
     }
 
-    const handleStorageChange = () => {
-      startTracking()
-    }
-
-    window.addEventListener('crown_tracking_activated', handleActivation)
-    window.addEventListener('storage', handleStorageChange)
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('online', wake)
+    window.addEventListener('crown_tracking_activated', activate)
+    tick()
 
     return () => {
-      window.removeEventListener('online', flushOfflineQueue)
-      window.removeEventListener('crown_tracking_activated', handleActivation)
-      window.removeEventListener('storage', handleStorageChange)
-      stopTracking()
+      stopped = true
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('online', wake)
+      window.removeEventListener('crown_tracking_activated', activate)
     }
-  }, [pathname])
+  }, [])
 
-  return null // Headless background worker
+  return null
 }

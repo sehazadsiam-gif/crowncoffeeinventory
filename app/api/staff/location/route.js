@@ -1,133 +1,112 @@
 import { NextResponse } from 'next/server'
 import { supabaseAdmin } from '../../../../lib/supabase'
-import { getDistanceMeters, isInsideGeofence } from '../../../../lib/geofence-utils'
+import { getDistanceMeters } from '../../../../lib/geofence-utils'
+import { getSessionInfo, isAdminRole, getDutyState, getZones, locateInZones, buildBoard } from '../../../../lib/tracking'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * POST /api/staff/location
- * Body: { staffId, latitude, longitude, accuracy, speed, heading, altitude, batteryLevel, isCharging, trackingMode, addressHint }
+ * POST /api/staff/location  (staff phones)
+ * Body: { latitude, longitude, accuracy, speed, heading, altitude, batteryLevel, isCharging, trackingMode }
+ * The staff id comes from the login session. Locations are stored only while the person is on duty.
+ * Response tells the phone when to send next ({ tracking, nextSec }).
  */
 export async function POST(request) {
   try {
-    const body = await request.json()
-    const {
-      staffId,
-      latitude,
-      longitude,
-      accuracy = null,
-      speed = null,
-      heading = null,
-      altitude = null,
-      batteryLevel = null,
-      isCharging = false,
-      trackingMode = 'foreground',
-      addressHint = null
-    } = body
+    const { session, staffId } = await getSessionInfo(request)
+    if (!session) return NextResponse.json({ error: 'Session expired. Please log in again.', relogin: true }, { status: 401 })
+    if (!staffId) return NextResponse.json({ success: true, tracking: false, reason: 'not_staff', nextSec: 3600 })
 
-    if (!staffId || latitude === undefined || longitude === undefined) {
-      return NextResponse.json(
-        { error: 'staffId, latitude, and longitude are required' },
-        { status: 400 }
-      )
+    const duty = await getDutyState(staffId)
+    if (!duty.onDuty) {
+      return NextResponse.json({ success: true, tracking: false, reason: duty.reason, nextSec: 600 })
     }
 
-    const latNum = parseFloat(latitude)
-    const lonNum = parseFloat(longitude)
+    const body = await request.json().catch(() => ({}))
+    // Phones first ask without coordinates; GPS is only read once the person is on duty
+    if (body.probe) return NextResponse.json({ success: true, tracking: true, nextSec: 0 })
+    const lat = parseFloat(body.latitude)
+    const lon = parseFloat(body.longitude)
+    if (isNaN(lat) || isNaN(lon)) return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 })
+    const num = (v) => (v === null || v === undefined || v === '' || isNaN(parseFloat(v)) ? null : parseFloat(v))
+    const accuracy = num(body.accuracy)
+    const battery = num(body.batteryLevel) === null ? null : Math.round(num(body.batteryLevel))
 
-    if (isNaN(latNum) || isNaN(lonNum)) {
-      return NextResponse.json({ error: 'Invalid coordinates' }, { status: 400 })
+    // Very rough fixes (cell-tower guesses) are not worth storing
+    if (accuracy !== null && accuracy > 250) {
+      return NextResponse.json({ success: true, tracking: true, stored: false, reason: 'low_accuracy', nextSec: 60 })
     }
 
-    // 1. Fetch active geofence zones
-    const { data: zones } = await supabaseAdmin
-      .from('geofence_zones')
-      .select('*')
-      .eq('is_active', true)
+    const zones = await getZones()
+    const where = locateInZones(lat, lon, accuracy, zones)
+    const nowIso = new Date().toISOString()
 
-    let isInsideAnyWorkplace = false
-    let currentZone = null
-
-    if (zones && zones.length > 0) {
-      for (const zone of zones) {
-        if (isInsideGeofence(latNum, lonNum, zone)) {
-          isInsideAnyWorkplace = true
-          currentZone = zone
-          break
-        }
-      }
-    }
-
-    // 2. Fetch previous state to detect geofence enter/exit
-    const { data: prevLocation } = await supabaseAdmin
+    const { data: prev } = await supabaseAdmin
       .from('staff_locations')
       .select('is_inside_geofence')
       .eq('staff_id', staffId)
       .maybeSingle()
 
-    const wasInside = prevLocation?.is_inside_geofence || false
-
-    if (!wasInside && isInsideAnyWorkplace && currentZone) {
-      // ENTERED geofence
+    if (where.zone?.id && prev && prev.is_inside_geofence !== where.inside) {
       await supabaseAdmin.from('geofence_events').insert({
         staff_id: staffId,
-        zone_id: currentZone.id,
-        event_type: 'enter'
+        zone_id: where.zone.id,
+        event_type: where.inside ? 'enter' : 'exit'
       })
-    } else if (wasInside && !isInsideAnyWorkplace) {
-      // EXITED geofence
-      const defaultZoneId = zones?.[0]?.id || null
-      if (defaultZoneId) {
-        await supabaseAdmin.from('geofence_events').insert({
-          staff_id: staffId,
-          zone_id: defaultZoneId,
-          event_type: 'exit'
-        })
-      }
     }
 
-    // 3. Upsert live staff location
-    const { error: upsertErr } = await supabaseAdmin
-      .from('staff_locations')
-      .upsert({
+    const { error: upsertErr } = await supabaseAdmin.from('staff_locations').upsert(
+      {
         staff_id: staffId,
-        latitude: latNum,
-        longitude: lonNum,
-        accuracy: accuracy !== null ? parseFloat(accuracy) : null,
-        speed: speed !== null ? parseFloat(speed) : null,
-        heading: heading !== null ? parseFloat(heading) : null,
-        altitude: altitude !== null ? parseFloat(altitude) : null,
-        battery_level: batteryLevel !== null ? parseInt(batteryLevel, 10) : null,
-        is_charging: !!isCharging,
-        tracking_mode: trackingMode,
-        address_hint: addressHint,
-        is_inside_geofence: isInsideAnyWorkplace,
-        last_updated: new Date().toISOString()
-      }, { onConflict: 'staff_id' })
-
+        latitude: lat,
+        longitude: lon,
+        accuracy,
+        speed: num(body.speed),
+        heading: num(body.heading),
+        altitude: num(body.altitude),
+        battery_level: battery,
+        is_charging: !!body.isCharging,
+        tracking_mode: String(body.trackingMode || 'foreground').slice(0, 30),
+        is_inside_geofence: where.inside,
+        last_updated: nowIso
+      },
+      { onConflict: 'staff_id' }
+    )
     if (upsertErr) {
-      console.error('[POST /api/staff/location] Upsert error:', upsertErr)
+      console.error('[POST /api/staff/location] upsert:', upsertErr.message)
       return NextResponse.json({ error: upsertErr.message }, { status: 500 })
     }
 
-    // 4. Log breadcrumb entry (asynchronously or fire-and-forget safe)
-    supabaseAdmin
+    // Trail: keep a point only if 2+ minutes passed, or they moved 25 m+ (at least 20 s apart)
+    const { data: last } = await supabaseAdmin
       .from('staff_location_logs')
-      .insert({
+      .select('latitude, longitude, recorded_at')
+      .eq('staff_id', staffId)
+      .order('recorded_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    const ageSec = last ? (Date.now() - new Date(last.recorded_at).getTime()) / 1000 : Infinity
+    const moved = last ? getDistanceMeters(lat, lon, last.latitude, last.longitude) : Infinity
+    if (ageSec >= 120 || (ageSec >= 20 && moved >= 25)) {
+      await supabaseAdmin.from('staff_location_logs').insert({
         staff_id: staffId,
-        latitude: latNum,
-        longitude: lonNum,
-        speed: speed !== null ? parseFloat(speed) : null,
-        battery_level: batteryLevel !== null ? parseInt(batteryLevel, 10) : null,
-        recorded_at: new Date().toISOString()
+        latitude: lat,
+        longitude: lon,
+        accuracy,
+        speed: num(body.speed),
+        battery_level: battery,
+        recorded_at: nowIso
       })
-      .then(() => {})
-      .catch((e) => console.error('[POST /api/staff/location] Log insert failed:', e))
+    }
 
     return NextResponse.json({
       success: true,
-      isInsideGeofence: isInsideAnyWorkplace,
-      zoneName: currentZone?.name || null
+      tracking: true,
+      stored: true,
+      isInsideGeofence: where.inside,
+      distance: where.distance === null ? null : Math.round(where.distance),
+      zoneName: where.zone?.name || null,
+      nextSec: where.inside ? 120 : 45
     })
   } catch (err) {
     console.error('[POST /api/staff/location]', err)
@@ -136,112 +115,37 @@ export async function POST(request) {
 }
 
 /**
- * GET /api/staff/location
-/**
- * GET /api/staff/location
- * Returns all latest staff locations joined with staff profile info and active geofence zones
+ * GET /api/staff/location  (admins only)
+ * Returns the "who is where" board plus map-ready locations and zones.
  */
-export async function GET() {
+export async function GET(request) {
   try {
-    // 1. ALWAYS fetch all active staff from the staff directory first
-    let allStaff = []
-    try {
-      const { data: staffData, error: staffErr } = await supabaseAdmin
-        .from('staff')
-        .select('id, name, employee_id, designation, department, photo_url, emergency_phone, is_active')
-        .eq('is_active', true)
-        .order('name', { ascending: true })
-
-      if (staffErr) {
-        console.error('[GET /api/staff/location] Error fetching staff:', staffErr)
-      } else {
-        allStaff = staffData || []
-      }
-    } catch (sErr) {
-      console.error('[GET /api/staff/location] Staff query exception:', sErr)
+    const { session } = await getSessionInfo(request)
+    if (!session || !isAdminRole(session.role)) {
+      return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 })
     }
 
-    // 2. Fetch geofence zones
-    let zones = []
-    try {
-      const { data: zoneData } = await supabaseAdmin
-        .from('geofence_zones')
-        .select('*')
-        .order('created_at', { ascending: true })
-      zones = zoneData || []
-    } catch (zErr) {
-      console.error('[GET /api/staff/location] Zones query exception:', zErr)
-    }
+    const { today, rows, zones } = await buildBoard()
 
-    // Default Crown Coffee geofence zone if none configured in DB
-    if (!zones || zones.length === 0) {
-      zones = [
-        {
-          id: 'crown-main',
-          name: 'Crown Coffee Main',
-          latitude: 23.8759,
-          longitude: 90.3795,
-          radius_m: 120,
-          is_active: true
-        }
-      ]
-    }
+    const locations = rows
+      .filter((r) => r.gps)
+      .map((r) => ({
+        staff_id: r.id,
+        latitude: r.gps.latitude,
+        longitude: r.gps.longitude,
+        accuracy: r.gps.accuracy,
+        speed: 0,
+        heading: null,
+        battery_level: r.gps.battery,
+        is_charging: r.gps.charging,
+        is_inside_geofence: r.gps.inside,
+        last_updated: r.gps.lastUpdated,
+        staff: { id: r.id, name: r.name, designation: r.designation, photo_url: r.photo_url, emergency_phone: r.phone }
+      }))
 
-    // 3. Fetch latest locations with graceful fallback
-    let locations = []
-    try {
-      const { data: locData, error: locErr } = await supabaseAdmin
-        .from('staff_locations')
-        .select(`
-          staff_id,
-          latitude,
-          longitude,
-          accuracy,
-          speed,
-          heading,
-          altitude,
-          battery_level,
-          is_charging,
-          tracking_mode,
-          address_hint,
-          is_inside_geofence,
-          last_updated,
-          staff:staff_id (
-            id,
-            name,
-            employee_id,
-            designation,
-            department,
-            photo_url,
-            emergency_phone,
-            is_active
-          )
-        `)
-        .order('last_updated', { ascending: false })
-
-      if (locErr) {
-        console.warn('[GET /api/staff/location] Location fetch notice (schema cache or empty):', locErr.message)
-      } else {
-        locations = locData || []
-      }
-    } catch (lErr) {
-      console.warn('[GET /api/staff/location] Location query exception:', lErr.message)
-    }
-
-    return NextResponse.json({
-      success: true,
-      locations: locations || [],
-      staffList: allStaff || [],
-      zones: zones || []
-    })
+    return NextResponse.json({ success: true, today, board: rows, locations, zones })
   } catch (err) {
     console.error('[GET /api/staff/location]', err)
-    return NextResponse.json({
-      success: false,
-      error: err.message || 'Server error',
-      locations: [],
-      staffList: [],
-      zones: []
-    }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message || 'Server error', board: [], locations: [], zones: [] }, { status: 500 })
   }
 }
