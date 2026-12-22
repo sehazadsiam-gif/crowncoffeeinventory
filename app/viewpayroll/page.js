@@ -426,8 +426,7 @@ export default function ViewPayrollPage() {
 
   async function fetchAll(m, y) {
     setLoading(true)
-    await fetchPayroll(m, y)
-    await fetchPayments(m, y)
+    await Promise.all([fetchPayroll(m, y), fetchPayments(m, y)])
     setLoading(false)
   }
 
@@ -437,9 +436,13 @@ export default function ViewPayrollPage() {
       const lastDay = new Date(y, m, 0).getDate()
       const endDate = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
 
+      // Start the slow server requests together instead of one after another
+      const staffPromise = fetch('/api/staff?lite=1')
+      const reportPromise = fetch(`/api/attendance/report?month=${m}&year=${y}`).catch(() => null)
+
       let activeStaffList = []
       try {
-        const staffApiResponse = await fetch('/api/staff')
+        const staffApiResponse = await staffPromise
         if (staffApiResponse.ok) {
           const staffApiJson = await staffApiResponse.json()
           if (staffApiJson.data && staffApiJson.data.length > 0) {
@@ -492,8 +495,8 @@ export default function ViewPayrollPage() {
       const reportStaffMap = {}
       let reportDailyLogs = []
       try {
-        const reportRes = await fetch(`/api/attendance/report?month=${m}&year=${y}`)
-        if (reportRes.ok) {
+        const reportRes = await reportPromise
+        if (reportRes && reportRes.ok) {
           const reportJson = await reportRes.json()
           ;(reportJson.reports || []).forEach(r => {
             reportStaffMap[r.staff_id] = r

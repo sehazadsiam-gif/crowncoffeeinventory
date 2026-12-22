@@ -117,8 +117,7 @@ export default function PayrollPage() {
 
   async function fetchAll(m, y) {
     setLoading(true)
-    await fetchPayroll(m, y)
-    await fetchPayments(m, y)
+    await Promise.all([fetchPayroll(m, y), fetchPayments(m, y)])
     setLoading(false)
   }
 
@@ -128,10 +127,14 @@ export default function PayrollPage() {
       const lastDay = new Date(y, m, 0).getDate()
       const endDate = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
 
+      // Start the slow server requests together instead of one after another
+      const staffPromise = fetch('/api/staff?lite=1')
+      const reportPromise = fetch(`/api/attendance/report?month=${m}&year=${y}`).catch(() => null)
+
       // Fetch staff robustly via API route first, fallback to client Supabase
       let activeStaffList = []
       try {
-        const staffApiResponse = await fetch('/api/staff')
+        const staffApiResponse = await staffPromise
         if (staffApiResponse.ok) {
           const staffApiJson = await staffApiResponse.json()
           if (staffApiJson.data && staffApiJson.data.length > 0) {
@@ -143,7 +146,7 @@ export default function PayrollPage() {
       }
 
       if (activeStaffList.length === 0) {
-        const clientStaffRes = await supabase.from('staff').select('*').eq('is_active', true).order('serial', { ascending: true }).order('name', { ascending: true })
+        const clientStaffRes = await supabase.from('staff').select('id,name,designation,base_salary,hourly_rate,shift_start,serial,employee_id,department,is_active').eq('is_active', true).order('serial', { ascending: true }).order('name', { ascending: true })
         activeStaffList = clientStaffRes.data || []
       }
 
@@ -194,8 +197,8 @@ export default function PayrollPage() {
       // Fetch month-wise attendance report holding the exact duty times and shift classifications
       const reportStaffMap = {}
       try {
-        const reportRes = await fetch(`/api/attendance/report?month=${m}&year=${y}`)
-        if (reportRes.ok) {
+        const reportRes = await reportPromise
+        if (reportRes && reportRes.ok) {
           const reportJson = await reportRes.json()
           ;(reportJson.reports || []).forEach(r => {
             reportStaffMap[r.staff_id] = r

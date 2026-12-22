@@ -39,7 +39,7 @@ export async function GET(request, { params }) {
           status: 200,
           headers: {
             'Content-Type': mimeType,
-            'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+            'Cache-Control': 'private, max-age=3600',
             'Access-Control-Allow-Origin': '*',
           },
         })
